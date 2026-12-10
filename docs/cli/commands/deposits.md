@@ -66,8 +66,9 @@ Retrieves comprehensive technical information about the PredepositGuarantee (PDG
 - **Role Identifiers**: DEFAULT_ADMIN_ROLE, RESUME_ROLE, PAUSE_ROLE
 - **System Constants**: BEACON_ROOTS, PREDEPOSIT_AMOUNT
 - **Gindex Values**: GI_PUBKEY_WC_PARENT, GI_STATE_ROOT, plus the CL state layout the deployment
-  exposes — GI_FIRST_VALIDATOR_PRE_GLOAS, GI_VALIDATORS and GLOAS_SLOT on Gloas deployments,
-  GI_FIRST_VALIDATOR_CURR, GI_FIRST_VALIDATOR_PREV and PIVOT_SLOT before that
+  exposes — GI_VALIDATORS_PRE_GLOAS, GI_VALIDATORS and GLOAS_SLOT on Gloas deployments (plain
+  gindexes, printed in hex), GI_FIRST_VALIDATOR_CURR, GI_FIRST_VALIDATOR_PREV and PIVOT_SLOT
+  (packed gindexes) before that
 - **Version Support**: MAX_SUPPORTED_WC_VERSION, MIN_SUPPORTED_WC_VERSION
 - **State Information**: isPaused status and resumeSinceTimestamp
 

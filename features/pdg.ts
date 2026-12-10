@@ -1,4 +1,11 @@
-import { ContractFunctionExecutionError, Hex } from 'viem';
+import {
+  ContractFunctionExecutionError,
+  ContractFunctionRevertedError,
+  ContractFunctionZeroDataError,
+  ExecutionRevertedError,
+  Hex,
+  hexToBigInt,
+} from 'viem';
 import {
   printError,
   showSpinner,
@@ -22,26 +29,48 @@ export const VALIDATOR_STAGES = {
 };
 
 /**
+ * A missing getter reverts (no selector, no fallback) or returns no data. A
+ * transport failure is wrapped in ContractFunctionExecutionError too, so check
+ * the cause rather than the wrapper.
+ */
+const isMissingGetter = (err: unknown) =>
+  err instanceof ContractFunctionExecutionError &&
+  !!err.walk(
+    (e) =>
+      e instanceof ContractFunctionRevertedError ||
+      e instanceof ContractFunctionZeroDataError ||
+      e instanceof ExecutionRevertedError,
+  );
+
+// GIndex is a plain uint256 in the Gloas layout, print it like CLGIndices.sol does
+const formatGIndex = (gI: bigint) => `0x${gI.toString(16)}`;
+
+/**
  * PDG describes the CL state layout differently once redeployed for Gloas
- * (lidofinance/core#1940): GI_FIRST_VALIDATOR_PREV/CURR become
- * GI_FIRST_VALIDATOR_PRE_GLOAS/GI_VALIDATORS and PIVOT_SLOT becomes GLOAS_SLOT.
- * Networks are upgraded at different times and one ABI serves them all, so read
- * whichever set the deployment actually exposes.
+ * (lidofinance/core#2017, CLProofVerifier): GIndex becomes a plain uint256
+ * instead of a packed bytes32, GI_FIRST_VALIDATOR_PREV/CURR become the
+ * validators field gindexes GI_VALIDATORS_PRE_GLOAS/GI_VALIDATORS, and
+ * PIVOT_SLOT becomes GLOAS_SLOT. Networks are upgraded at different times and
+ * one ABI serves them all, so read whichever set the deployment exposes.
  */
 export const readPdgClLayout = async (
   contract: PredepositGuaranteeContract,
 ) => {
   try {
-    const [GI_FIRST_VALIDATOR_PRE_GLOAS, GI_VALIDATORS, GLOAS_SLOT] =
+    const [GI_VALIDATORS_PRE_GLOAS, GI_VALIDATORS, GLOAS_SLOT] =
       await Promise.all([
-        contract.read.GI_FIRST_VALIDATOR_PRE_GLOAS(),
+        contract.read.GI_VALIDATORS_PRE_GLOAS(),
         contract.read.GI_VALIDATORS(),
         contract.read.GLOAS_SLOT(),
       ]);
-    return { GI_FIRST_VALIDATOR_PRE_GLOAS, GI_VALIDATORS, GLOAS_SLOT };
+    return {
+      isGloas: true as const,
+      GI_VALIDATORS_PRE_GLOAS: formatGIndex(GI_VALIDATORS_PRE_GLOAS),
+      GI_VALIDATORS: formatGIndex(GI_VALIDATORS),
+      GLOAS_SLOT,
+    };
   } catch (err) {
-    // Missing getters revert; anything else (RPC, network) is a real failure
-    if (!(err instanceof ContractFunctionExecutionError)) throw err;
+    if (!isMissingGetter(err)) throw err;
   }
 
   try {
@@ -51,13 +80,18 @@ export const readPdgClLayout = async (
         contract.read.GI_FIRST_VALIDATOR_PREV(),
         contract.read.PIVOT_SLOT(),
       ]);
-    return { GI_FIRST_VALIDATOR_CURR, GI_FIRST_VALIDATOR_PREV, PIVOT_SLOT };
+    return {
+      isGloas: false as const,
+      GI_FIRST_VALIDATOR_CURR,
+      GI_FIRST_VALIDATOR_PREV,
+      PIVOT_SLOT,
+    };
   } catch (err) {
-    if (!(err instanceof ContractFunctionExecutionError)) throw err;
+    if (!isMissingGetter(err)) throw err;
     // Neither layout answered: the vendored ABI no longer matches the deployment
     throw new Error(
       `PredepositGuarantee at ${contract.address} exposes neither the Gloas CL layout getters ` +
-        '(GI_FIRST_VALIDATOR_PRE_GLOAS/GI_VALIDATORS/GLOAS_SLOT) nor the pre-Gloas ones ' +
+        '(GI_VALIDATORS_PRE_GLOAS/GI_VALIDATORS/GLOAS_SLOT) nor the pre-Gloas ones ' +
         '(GI_FIRST_VALIDATOR_CURR/PREV, PIVOT_SLOT). Check abi/PredepositGuarantee.ts against the deployed contract.',
       { cause: err },
     );
@@ -98,6 +132,15 @@ export const getPdgBaseInfo = async () => {
     ]);
 
     const CONTRACT_ADDRESS = contract.address;
+    const { isGloas, ...layout } = clLayout;
+    // The ABI keeps these as bytes32 so the read decodes on both layouts; a Gloas
+    // deployment returns them as plain uint256
+    const rootGIndexes = isGloas
+      ? {
+          GI_PUBKEY_WC_PARENT: formatGIndex(hexToBigInt(GI_PUBKEY_WC_PARENT)),
+          GI_STATE_ROOT: formatGIndex(hexToBigInt(GI_STATE_ROOT)),
+        }
+      : { GI_PUBKEY_WC_PARENT, GI_STATE_ROOT };
 
     hideSpinner();
 
@@ -107,9 +150,8 @@ export const getPdgBaseInfo = async () => {
       RESUME_ROLE,
       PAUSE_ROLE,
       BEACON_ROOTS,
-      ...clLayout,
-      GI_PUBKEY_WC_PARENT,
-      GI_STATE_ROOT,
+      ...layout,
+      ...rootGIndexes,
       MAX_SUPPORTED_WC_VERSION,
       MIN_SUPPORTED_WC_VERSION,
       PREDEPOSIT_AMOUNT,

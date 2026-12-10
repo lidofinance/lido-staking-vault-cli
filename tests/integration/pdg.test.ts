@@ -9,8 +9,6 @@ import {
 
 const FIRST_VALIDATOR_GINDEX =
   '0x0000000000000000000000000000000000000000000000000096000000000028';
-const VALIDATORS_GINDEX =
-  '0x0000000000000000000000000000000000000000000000000000000000016600';
 
 const EXPECTED_DATA_HOODI = {
   CONTRACT_ADDRESS: '0xa5F55f3402beA2B14AE15Dae1b6811457D43581d',
@@ -29,8 +27,9 @@ const EXPECTED_DATA_HOODI = {
 };
 
 // PDG describes the CL state layout differently once redeployed for Gloas, so
-// the expected shape depends on which deployment hoodi is running. The root
-// gindexes keep their index and lose their packed depth in the Gloas layout.
+// the expected shape depends on which deployment hoodi is running. Pre-Gloas
+// gindexes are packed with their depth; Gloas ones are plain uint256
+// (lidofinance/core#2017, CLGIndices.sol), printed in hex.
 const EXPECTED_PRE_GLOAS = {
   GI_FIRST_VALIDATOR_CURR: FIRST_VALIDATOR_GINDEX,
   GI_FIRST_VALIDATOR_PREV: FIRST_VALIDATOR_GINDEX,
@@ -42,12 +41,10 @@ const EXPECTED_PRE_GLOAS = {
 };
 
 const EXPECTED_GLOAS = {
-  GI_FIRST_VALIDATOR_PRE_GLOAS: FIRST_VALIDATOR_GINDEX,
-  GI_VALIDATORS: VALIDATORS_GINDEX,
-  GI_PUBKEY_WC_PARENT:
-    '0x0000000000000000000000000000000000000000000000000000000000000400',
-  GI_STATE_ROOT:
-    '0x0000000000000000000000000000000000000000000000000000000000000b00',
+  GI_VALIDATORS_PRE_GLOAS: '0x4b',
+  GI_VALIDATORS: '0x166',
+  GI_PUBKEY_WC_PARENT: '0x4',
+  GI_STATE_ROOT: '0xb',
 };
 
 describe('Predeposit Guarantee Integration Tests', () => {
@@ -74,8 +71,8 @@ describe('Predeposit Guarantee Integration Tests', () => {
       expect,
     );
 
-    // TODO: pin GLOAS_SLOT once the Gloas fork slot is set on hoodi. Until then
-    // the contract reports uint64 max, meaning every proof takes the pre-Gloas path.
+    // TODO: pin GLOAS_SLOT (4595712 on hoodi) once the Gloas PDG is deployed there.
+    // uint64 max means the slot is not known yet: every proof takes the pre-Gloas path.
     const forkSlot = isGloasDeployment ? data.GLOAS_SLOT : data.PIVOT_SLOT;
     expect(typeof forkSlot).toBe('bigint');
 

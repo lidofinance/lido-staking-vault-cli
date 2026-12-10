@@ -8,9 +8,12 @@ import { logResult } from 'utils';
 
 import { SupportedFork } from './constants.js';
 
-// Verifier constant each gindex must match, see CLGIndices.sol
-const PRE_GLOAS_CONSTANT = 'FIRST_VALIDATOR_PRE_GLOAS';
+// Gloas verifiers (lidofinance/core#2017) take the validators field gindex as a
+// plain uint256 constant, see CLGIndices.sol. Verifiers deployed before Gloas take
+// the first validator gindex packed with the list depth as constructor args.
+const PRE_GLOAS_CONSTANT = 'VALIDATORS_PRE_GLOAS';
 const GLOAS_CONSTANT = 'VALIDATORS';
+const NOT_APPLICABLE = '-';
 
 export const getFirstValidatorGIndex = (forks: string[]) => {
   const rows = forks.map((fork) => {
@@ -18,15 +21,12 @@ export const getFirstValidatorGIndex = (forks: string[]) => {
     if (!Fork) throw new Error(`Fork name [${fork}] is not supported`);
 
     const validators = Fork.BeaconState.getPathInfo(['validators']);
+    const validatorsGIndex = toHexString(validators.gindex);
 
-    // Gloas: the list is progressive, so it has no fixed depth to pack. The
-    // verifier takes the validators field itself and derives each node.
+    // Gloas: the list is progressive, so it has no fixed depth to pack and no
+    // pre-Gloas verifier can prove against it.
     if (validators.type instanceof ProgressiveListCompositeType) {
-      return [
-        fork,
-        toBytes32String(pack(validators.gindex, 0n)),
-        GLOAS_CONSTANT,
-      ];
+      return [fork, validatorsGIndex, GLOAS_CONSTANT, NOT_APPLICABLE];
     }
 
     if (!(validators.type instanceof ListCompositeType)) {
@@ -36,15 +36,21 @@ export const getFirstValidatorGIndex = (forks: string[]) => {
     const gI = Fork.BeaconState.getPathInfo(['validators', 0]).gindex;
     return [
       fork,
-      toBytes32String(pack(gI, widthOf(validators.type.limit))),
+      validatorsGIndex,
       PRE_GLOAS_CONSTANT,
+      toBytes32String(pack(gI, widthOf(validators.type.limit))),
     ];
   });
 
   logResult({
     data: rows,
     params: {
-      head: ['Fork', 'GIndex', 'CLGIndices constant'],
+      head: [
+        'Fork',
+        'Validators GIndex',
+        'CLGIndices constant',
+        'Packed first validator GIndex (pre-Gloas verifier)',
+      ],
     },
   });
 };
@@ -58,3 +64,5 @@ const pack = (gI: bigint, width: bigint) => {
 const toBytes32String = (gI: bigint) => {
   return `0x${gI.toString(16).padStart(64, '0')}`;
 };
+
+const toHexString = (gI: bigint) => `0x${gI.toString(16)}`;

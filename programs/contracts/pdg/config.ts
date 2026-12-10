@@ -22,10 +22,10 @@ export const readCommandConfig: ReadProgramCommandConfig<
     description:
       'get GIndex of first validator in CL state tree (pre-Gloas deployments)',
   },
-  GI_FIRST_VALIDATOR_PRE_GLOAS: {
-    name: 'GI_FIRST_VALIDATOR_PRE_GLOAS',
+  GI_VALIDATORS_PRE_GLOAS: {
+    name: 'GI_VALIDATORS_PRE_GLOAS',
     description:
-      'get GIndex of first validator in a pre-Gloas CL state tree (Gloas deployments)',
+      'get GIndex of the validators field, used before GLOAS_SLOT (Gloas deployments)',
   },
   GI_VALIDATORS: {
     name: 'GI_VALIDATORS',

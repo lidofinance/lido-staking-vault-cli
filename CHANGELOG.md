@@ -6,8 +6,11 @@ All notable changes to this project will be documented in this file.
 
 - support for Gloas validator proofs
 - `pdg info` reads the CL state layout the deployment actually exposes, so it works against both
-  the current PredepositGuarantee and the Gloas one, which renames the gindex getters and replaces
+  the current PredepositGuarantee and the Gloas one (lidofinance/core#2017), which replaces the
+  packed first-validator gindexes with plain `GI_VALIDATORS_PRE_GLOAS` / `GI_VALIDATORS` and
   `PIVOT_SLOT` with `GLOAS_SLOT`
+- `pdg-helpers fv-gindex` also prints the validators field gindex each fork's `CLGIndices`
+  constant must match
 
 ### Fixed
 

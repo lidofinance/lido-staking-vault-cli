@@ -18,40 +18,63 @@ const rowsFor = async (forks: string[]) => {
   return mockLogResult.mock.calls[0]?.[0]?.data as string[][];
 };
 
-// Values the verifiers hardcode, see CLGIndices.sol in lidofinance/core
-const CAPELLA_GINDEX =
+// Validators field gindexes the Gloas verifiers hardcode, see CLGIndices.sol in
+// lidofinance/core#2017 (VALIDATORS_PRE_GLOAS = 0x4b, VALIDATORS = 0x166)
+const CAPELLA_VALIDATORS_GINDEX = '0x2b';
+const ELECTRA_VALIDATORS_GINDEX = '0x4b';
+const GLOAS_VALIDATORS_GINDEX = '0x166';
+
+// First validator gindex packed with the list depth, the pre-Gloas verifier input
+const CAPELLA_PACKED_GINDEX =
   '0x0000000000000000000000000000000000000000000000000056000000000028';
-const ELECTRA_GINDEX =
+const ELECTRA_PACKED_GINDEX =
   '0x0000000000000000000000000000000000000000000000000096000000000028';
-const GLOAS_GINDEX =
-  '0x0000000000000000000000000000000000000000000000000000000000016600';
 
 describe('getFirstValidatorGIndex', () => {
   beforeEach(() => {
     mockLogResult.mockClear();
   });
 
-  test('packs first validator gindex with list depth before gloas', async () => {
+  test('returns the validators field gindex and the packed first validator before gloas', async () => {
     const rows = await rowsFor(['capella', 'deneb', 'electra', 'fulu']);
 
-    expect(rows.map((row) => row[1])).toEqual([
-      CAPELLA_GINDEX,
-      CAPELLA_GINDEX,
-      ELECTRA_GINDEX,
-      ELECTRA_GINDEX,
-    ]);
-    expect(rows.map((row) => row[2])).toEqual([
-      'FIRST_VALIDATOR_PRE_GLOAS',
-      'FIRST_VALIDATOR_PRE_GLOAS',
-      'FIRST_VALIDATOR_PRE_GLOAS',
-      'FIRST_VALIDATOR_PRE_GLOAS',
+    expect(rows).toEqual([
+      [
+        'capella',
+        CAPELLA_VALIDATORS_GINDEX,
+        'VALIDATORS_PRE_GLOAS',
+        CAPELLA_PACKED_GINDEX,
+      ],
+      [
+        'deneb',
+        CAPELLA_VALIDATORS_GINDEX,
+        'VALIDATORS_PRE_GLOAS',
+        CAPELLA_PACKED_GINDEX,
+      ],
+      [
+        'electra',
+        ELECTRA_VALIDATORS_GINDEX,
+        'VALIDATORS_PRE_GLOAS',
+        ELECTRA_PACKED_GINDEX,
+      ],
+      [
+        'fulu',
+        ELECTRA_VALIDATORS_GINDEX,
+        'VALIDATORS_PRE_GLOAS',
+        ELECTRA_PACKED_GINDEX,
+      ],
     ]);
   });
 
-  test('returns the validators field gindex with zero width for gloas', async () => {
+  test('returns only the validators field gindex for gloas', async () => {
     const rows = await rowsFor(['gloas']);
 
-    expect(rows[0]).toEqual(['gloas', GLOAS_GINDEX, 'VALIDATORS']);
+    expect(rows[0]).toEqual([
+      'gloas',
+      GLOAS_VALIDATORS_GINDEX,
+      'VALIDATORS',
+      '-',
+    ]);
   });
 
   test('rejects an unknown fork instead of emitting a gindex', async () => {
