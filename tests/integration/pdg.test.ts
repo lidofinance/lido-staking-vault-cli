@@ -7,6 +7,9 @@ import {
   validateExpectedData,
 } from './helpers/test-assertions.js';
 
+const FIRST_VALIDATOR_GINDEX =
+  '0x0000000000000000000000000000000000000000000000000096000000000028';
+
 const EXPECTED_DATA_HOODI = {
   CONTRACT_ADDRESS: '0xa5F55f3402beA2B14AE15Dae1b6811457D43581d',
   DEFAULT_ADMIN_ROLE:
@@ -16,20 +19,32 @@ const EXPECTED_DATA_HOODI = {
   PAUSE_ROLE:
     '0x8d0e4ae4847b49935b55c99f9c3ce025c87e7c4604c35b7ae56929bd32fa5a78',
   BEACON_ROOTS: '0x000F3df6D732807Ef1319fB7B8bB8522d0Beac02',
-  GI_FIRST_VALIDATOR_CURR:
-    '0x0000000000000000000000000000000000000000000000000096000000000028',
-  GI_FIRST_VALIDATOR_PREV:
-    '0x0000000000000000000000000000000000000000000000000096000000000028',
+  MAX_SUPPORTED_WC_VERSION: 2,
+  MIN_SUPPORTED_WC_VERSION: 1,
+  PREDEPOSIT_AMOUNT: 1000000000000000000n,
+  isPaused: false,
+  resumeSinceTimestamp: 1765803516n,
+};
+
+// PDG describes the CL state layout differently once redeployed for Gloas, so
+// the expected shape depends on which deployment hoodi is running. Pre-Gloas
+// gindexes are packed with their depth; Gloas ones are plain uint256
+// (lidofinance/core#2017, CLGIndices.sol), printed in hex.
+const EXPECTED_PRE_GLOAS = {
+  GI_FIRST_VALIDATOR_CURR: FIRST_VALIDATOR_GINDEX,
+  GI_FIRST_VALIDATOR_PREV: FIRST_VALIDATOR_GINDEX,
+  PIVOT_SLOT: 0n,
   GI_PUBKEY_WC_PARENT:
     '0x0000000000000000000000000000000000000000000000000000000000000402',
   GI_STATE_ROOT:
     '0x0000000000000000000000000000000000000000000000000000000000000b03',
-  MAX_SUPPORTED_WC_VERSION: 2,
-  MIN_SUPPORTED_WC_VERSION: 1,
-  PREDEPOSIT_AMOUNT: 1000000000000000000n,
-  PIVOT_SLOT: 0n,
-  isPaused: false,
-  resumeSinceTimestamp: 1765803516n,
+};
+
+const EXPECTED_GLOAS = {
+  GI_VALIDATORS_PRE_GLOAS: '0x4b',
+  GI_VALIDATORS: '0x166',
+  GI_PUBKEY_WC_PARENT: '0x4',
+  GI_STATE_ROOT: '0xb',
 };
 
 describe('Predeposit Guarantee Integration Tests', () => {
@@ -42,7 +57,24 @@ describe('Predeposit Guarantee Integration Tests', () => {
     expect(data).not.toBeNull();
     if (!data) return;
 
-    validateExpectedData(data, EXPECTED_DATA_HOODI, expect);
+    const isGloasDeployment = 'GI_VALIDATORS' in data;
+
+    validateExpectedData(
+      data,
+      isGloasDeployment
+        ? {
+            ...EXPECTED_DATA_HOODI,
+            ...EXPECTED_GLOAS,
+            GLOAS_SLOT: data.GLOAS_SLOT,
+          }
+        : { ...EXPECTED_DATA_HOODI, ...EXPECTED_PRE_GLOAS },
+      expect,
+    );
+
+    // TODO: pin GLOAS_SLOT (4595712 on hoodi) once the Gloas PDG is deployed there.
+    // uint64 max means the slot is not known yet: every proof takes the pre-Gloas path.
+    const forkSlot = isGloasDeployment ? data.GLOAS_SLOT : data.PIVOT_SLOT;
+    expect(typeof forkSlot).toBe('bigint');
 
     expect(isValidBytes32(data.PAUSE_ROLE)).toBe(true);
     expect(isValidBytes32(data.RESUME_ROLE)).toBe(true);

@@ -114,16 +114,19 @@ Performs comprehensive BLS signature validation for deposit data, including both
 
 ### fv-gindex
 
-Calculates the first validator gindex for Beacon Chain state tree navigation.
+Calculates the validators gindexes of the Beacon Chain state tree for the given forks.
 
 **Arguments:**
 
-- `<forks>`: Fork configuration parameters
+- `<forks>`: Fork names (e.g. `electra fulu gloas`)
 
-**Process:**
+**Output (per fork):**
 
-- Computes gindex based on Beacon Chain fork specifications
-- Accounts for validator set size and tree structure changes
+- the gindex of the `validators` field, as hardcoded in the Gloas verifiers' `CLGIndices`
+  (`VALIDATORS_PRE_GLOAS` before Gloas, `VALIDATORS` from Gloas). `VALIDATORS_PRE_GLOAS` is
+  `0x4b`, the Electra/Fulu layout; Capella and Deneb print `0x2b`, which no current verifier uses
+- the first validator gindex packed with the list depth, the input of the verifiers deployed
+  before Gloas (`-` for Gloas, whose validators list is progressive)
 
 **Use Case:** Internal utility for proof generation and Beacon Chain state navigation.
 
