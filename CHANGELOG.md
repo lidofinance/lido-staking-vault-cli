@@ -14,6 +14,8 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 
+- when `pdg info` can read neither CL state layout, the error shows the node's message for both
+  attempts, so an RPC `internal error` is no longer reported only as an ABI mismatch
 - report data is now fetched through fallback IPFS gateways: a rate-limited `ipfs.io` no longer aborts the command, and a custom gateway is tried first
 - `-g, --gateway` and `-u, --url` now take a value — they were parsed as boolean flags in the `metrics` and `report read` commands and failed with `invalid URL: true`
 - consolidation now always submits the fee exemption and aligns the amount with the consensus-layer spec

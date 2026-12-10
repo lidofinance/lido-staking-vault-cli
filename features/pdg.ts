@@ -1,4 +1,5 @@
 import {
+  BaseError,
   ContractFunctionExecutionError,
   ContractFunctionRevertedError,
   ContractFunctionZeroDataError,
@@ -42,6 +43,15 @@ const isMissingGetter = (err: unknown) =>
       e instanceof ExecutionRevertedError,
   );
 
+// viem reports an RPC "internal error" (-32603) the same way as a revert, so the
+// node's own message is the only way to tell them apart
+const describeReadError = (err: unknown) =>
+  err instanceof BaseError
+    ? err.details || err.shortMessage
+    : err instanceof Error
+      ? err.message
+      : String(err);
+
 // GIndex is a plain uint256 in the Gloas layout, print it like CLGIndices.sol does
 const formatGIndex = (gI: bigint) => `0x${gI.toString(16)}`;
 
@@ -56,6 +66,7 @@ const formatGIndex = (gI: bigint) => `0x${gI.toString(16)}`;
 export const readPdgClLayout = async (
   contract: PredepositGuaranteeContract,
 ) => {
+  let gloasReadError: unknown;
   try {
     const [GI_VALIDATORS_PRE_GLOAS, GI_VALIDATORS, GLOAS_SLOT] =
       await Promise.all([
@@ -71,6 +82,7 @@ export const readPdgClLayout = async (
     };
   } catch (err) {
     if (!isMissingGetter(err)) throw err;
+    gloasReadError = err;
   }
 
   try {
@@ -88,11 +100,14 @@ export const readPdgClLayout = async (
     };
   } catch (err) {
     if (!isMissingGetter(err)) throw err;
-    // Neither layout answered: the vendored ABI no longer matches the deployment
+    // Neither layout answered: the vendored ABI no longer matches the deployment,
+    // or the RPC failed both reads in a way viem reports as a revert
     throw new Error(
       `PredepositGuarantee at ${contract.address} exposes neither the Gloas CL layout getters ` +
-        '(GI_VALIDATORS_PRE_GLOAS/GI_VALIDATORS/GLOAS_SLOT) nor the pre-Gloas ones ' +
-        '(GI_FIRST_VALIDATOR_CURR/PREV, PIVOT_SLOT). Check abi/PredepositGuarantee.ts against the deployed contract.',
+        `(GI_VALIDATORS_PRE_GLOAS/GI_VALIDATORS/GLOAS_SLOT: ${describeReadError(gloasReadError)}) ` +
+        `nor the pre-Gloas ones (GI_FIRST_VALIDATOR_CURR/PREV, PIVOT_SLOT: ${describeReadError(err)}). ` +
+        'If these are RPC errors rather than reverts, retry or switch the RPC; ' +
+        'otherwise check abi/PredepositGuarantee.ts against the deployed contract.',
       { cause: err },
     );
   }

@@ -2,11 +2,19 @@ import { describe, it, expect, vi } from 'vitest';
 import {
   BaseError,
   ContractFunctionExecutionError,
+  createPublicClient,
+  custom,
+  decodeFunctionData,
+  encodeFunctionResult,
+  getContract,
+  Hex,
   ContractFunctionRevertedError,
   ContractFunctionZeroDataError,
   ExecutionRevertedError,
   HttpRequestError,
 } from 'viem';
+
+import { PredepositGuaranteeAbi } from '../../abi/index.js';
 
 vi.mock('utils', async () => {
   const logging = await vi.importActual<
@@ -200,5 +208,116 @@ describe('readPdgClLayout', () => {
     ).rejects.toThrow(/socket hang up/);
 
     expect(prev).not.toHaveBeenCalled();
+  });
+});
+
+// Errors built by viem itself from raw RPC replies, as a deployed contract would produce them
+describe('readPdgClLayout over a JSON-RPC transport', () => {
+  const PRE_GLOAS_REPLIES: Record<string, unknown> = {
+    GI_FIRST_VALIDATOR_PREV: PACKED_FIRST_VALIDATOR,
+    GI_FIRST_VALIDATOR_CURR: PACKED_FIRST_VALIDATOR,
+    PIVOT_SLOT: 0n,
+  };
+
+  const rpcError = (code: number, message: string) =>
+    Object.assign(new Error(message), { code });
+
+  // `gloasReply` answers every Gloas getter call, pre-Gloas getters answer with values
+  // unless `preGloasReply` is given
+  const makeRpcContract = (
+    gloasReply: () => Promise<Hex>,
+    preGloasReply?: () => Promise<Hex>,
+  ) => {
+    const calls: string[] = [];
+    const request = async ({
+      method,
+      params,
+    }: {
+      method: string;
+      params?: unknown;
+    }) => {
+      if (method === 'eth_chainId') return '0x1';
+      if (method !== 'eth_call') throw new Error(`unexpected ${method}`);
+
+      const [{ data }] = params as [{ data: Hex }];
+      const { functionName } = decodeFunctionData({
+        abi: PredepositGuaranteeAbi,
+        data,
+      });
+      calls.push(functionName);
+
+      if (functionName in PRE_GLOAS_REPLIES) {
+        if (preGloasReply) return preGloasReply();
+        return encodeFunctionResult({
+          abi: PredepositGuaranteeAbi,
+          functionName,
+          result: PRE_GLOAS_REPLIES[functionName],
+        } as Parameters<typeof encodeFunctionResult>[0]);
+      }
+      return gloasReply();
+    };
+
+    const client = createPublicClient({
+      transport: custom({ request }, { retryCount: 0 }),
+    });
+    const contract = getContract({
+      address: '0x0000000000000000000000000000000000000001',
+      abi: PredepositGuaranteeAbi,
+      client,
+    }) as unknown as Contract;
+
+    return { contract, calls };
+  };
+
+  it.each([
+    ['returns empty data', async (): Promise<Hex> => '0x'],
+    [
+      'reverts with code 3',
+      async (): Promise<Hex> => {
+        throw Object.assign(rpcError(3, 'execution reverted'), { data: '0x' });
+      },
+    ],
+    [
+      'reverts with code -32000',
+      async (): Promise<Hex> => {
+        throw rpcError(-32000, 'execution reverted');
+      },
+    ],
+  ])(
+    'falls back to the pre-Gloas getters when a Gloas getter %s',
+    async (_, gloasReply) => {
+      const readPdgClLayout = await importSubject();
+      const { contract } = makeRpcContract(gloasReply);
+
+      await expect(readPdgClLayout(contract)).resolves.toEqual(
+        PRE_GLOAS_RESULT,
+      );
+    },
+  );
+
+  it('rethrows an HTTP failure without trying the pre-Gloas getters', async () => {
+    const readPdgClLayout = await importSubject();
+    const { contract, calls } = makeRpcContract(async () => {
+      throw new HttpRequestError({
+        url: 'https://rpc.invalid',
+        status: 502,
+        details: 'Bad Gateway',
+      });
+    });
+
+    await expect(readPdgClLayout(contract)).rejects.toThrow(/Bad Gateway/);
+    expect(calls).not.toContain('PIVOT_SLOT');
+  });
+
+  it('reports the RPC message when every read fails with an internal error', async () => {
+    const readPdgClLayout = await importSubject();
+    const internalError = async (): Promise<Hex> => {
+      throw rpcError(-32603, 'internal error');
+    };
+    const { contract } = makeRpcContract(internalError, internalError);
+
+    await expect(readPdgClLayout(contract)).rejects.toThrow(
+      /GLOAS_SLOT: internal error\).*PIVOT_SLOT: internal error\).*retry or switch the RPC/,
+    );
   });
 });
