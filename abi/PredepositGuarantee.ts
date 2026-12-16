@@ -978,6 +978,45 @@ export const PredepositGuaranteeAbi = [
   },
   {
     inputs: [],
+    name: 'GI_VALIDATORS',
+    outputs: [
+      {
+        internalType: 'GIndex',
+        name: '',
+        type: 'uint256',
+      },
+    ],
+    stateMutability: 'view',
+    type: 'function',
+  },
+  {
+    inputs: [],
+    name: 'GI_VALIDATORS_PRE_GLOAS',
+    outputs: [
+      {
+        internalType: 'GIndex',
+        name: '',
+        type: 'uint256',
+      },
+    ],
+    stateMutability: 'view',
+    type: 'function',
+  },
+  {
+    inputs: [],
+    name: 'GLOAS_SLOT',
+    outputs: [
+      {
+        internalType: 'uint64',
+        name: '',
+        type: 'uint64',
+      },
+    ],
+    stateMutability: 'view',
+    type: 'function',
+  },
+  {
+    inputs: [],
     name: 'MAX_SUPPORTED_WC_VERSION',
     outputs: [
       {

@@ -1,5 +1,22 @@
 All notable changes to this project will be documented in this file.
 
+## 1.11.0
+
+### Added
+
+- `pdg info` reads the CL state layout the deployment actually exposes, so it works against both
+  the current PredepositGuarantee and the Gloas one (lidofinance/core#2017), which replaces the
+  packed first-validator gindexes with plain `GI_VALIDATORS_PRE_GLOAS` / `GI_VALIDATORS` and
+  `PIVOT_SLOT` with `GLOAS_SLOT`
+- `pdg-helpers fv-gindex` also prints the validators field gindex each fork's `CLGIndices`
+  constant must match
+
+### Fixed
+
+- when `pdg info` can read neither CL state layout, the error shows the node's message for both
+  attempts, so an RPC `internal error` is no longer reported only as an ABI mismatch
+- `pdg-helpers proof`, `pdg-helpers proof-and-check`, `contracts pdg write prove-and-activate` and `contracts pdg write prove-invalid-validator-wc` now print the witness `Slot` and `Proposer Index` along with the proof, so the printout has every `ValidatorWitness` field needed to submit the proof elsewhere (e.g. from a multisig) without fetching the beacon header separately
+
 ## 1.10.0
 
 ### Added
