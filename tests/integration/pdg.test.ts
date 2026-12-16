@@ -45,6 +45,7 @@ const EXPECTED_GLOAS = {
   GI_VALIDATORS: '0x166',
   GI_PUBKEY_WC_PARENT: '0x4',
   GI_STATE_ROOT: '0xb',
+  GLOAS_SLOT: 4595712n,
 };
 
 describe('Predeposit Guarantee Integration Tests', () => {
@@ -62,17 +63,11 @@ describe('Predeposit Guarantee Integration Tests', () => {
     validateExpectedData(
       data,
       isGloasDeployment
-        ? {
-            ...EXPECTED_DATA_HOODI,
-            ...EXPECTED_GLOAS,
-            GLOAS_SLOT: data.GLOAS_SLOT,
-          }
+        ? { ...EXPECTED_DATA_HOODI, ...EXPECTED_GLOAS }
         : { ...EXPECTED_DATA_HOODI, ...EXPECTED_PRE_GLOAS },
       expect,
     );
 
-    // TODO: pin GLOAS_SLOT (4595712 on hoodi) once the Gloas PDG is deployed there.
-    // uint64 max means the slot is not known yet: every proof takes the pre-Gloas path.
     const forkSlot = isGloasDeployment ? data.GLOAS_SLOT : data.PIVOT_SLOT;
     expect(typeof forkSlot).toBe('bigint');
 
