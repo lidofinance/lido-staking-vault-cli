@@ -1,16 +1,27 @@
 All notable changes to this project will be documented in this file.
 
-## 1.10.0
+## 1.11.0
 
 ### Added
 
-- support for Gloas validator proofs
 - `pdg info` reads the CL state layout the deployment actually exposes, so it works against both
   the current PredepositGuarantee and the Gloas one (lidofinance/core#2017), which replaces the
   packed first-validator gindexes with plain `GI_VALIDATORS_PRE_GLOAS` / `GI_VALIDATORS` and
   `PIVOT_SLOT` with `GLOAS_SLOT`
 - `pdg-helpers fv-gindex` also prints the validators field gindex each fork's `CLGIndices`
   constant must match
+
+### Fixed
+
+- when `pdg info` can read neither CL state layout, the error shows the node's message for both
+  attempts, so an RPC `internal error` is no longer reported only as an ABI mismatch
+- `pdg-helpers proof`, `pdg-helpers proof-and-check`, `contracts pdg write prove-and-activate` and `contracts pdg write prove-invalid-validator-wc` now print the witness `Slot` and `Proposer Index` along with the proof, so the printout has every `ValidatorWitness` field needed to submit the proof elsewhere (e.g. from a multisig) without fetching the beacon header separately
+
+## 1.10.0
+
+### Added
+
+- support for Gloas validator proofs
 - `PRIVATE_KEY` and `ACCOUNT_FILE_PASSWORD` can be read from a file via `PRIVATE_KEY_FILE` / `ACCOUNT_FILE_PASSWORD_FILE` (systemd credentials, Docker secrets); setting both the value and its `_FILE` variant is an error
 - `unguaranteed-deposit` in the `dashboard` and `deposits` commands now submits a fresh oracle report first when the vault report is stale
 - the CLI now verifies the Dashboard address before every Dashboard command: it checks the address is a Dashboard and, for vault-scoped commands, that it belongs to the vault. The check is prompt-gated (`-y`/Enter run it, `n` skips it); a failed check warns (⚠️) which stage failed and offers to exit or proceed at your own risk; with `--yes` it exits unless `--skip-dashboard-check` is set
@@ -20,8 +31,6 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 
-- when `pdg info` can read neither CL state layout, the error shows the node's message for both
-  attempts, so an RPC `internal error` is no longer reported only as an ABI mismatch
 - keystores encrypted with pbkdf2 and a non-default iteration count failed to decrypt
 - `metrics read` no longer reports a node operator fee on zero gross rewards after a fee exemption, a `settledGrowth` correction or an unguaranteed deposit: the fee is capped at the fee on the period's gross rewards, and the affected periods are printed as a warning
 - report data is now fetched through fallback IPFS gateways: a rate-limited `ipfs.io` no longer aborts the command, and a custom gateway is tried first
