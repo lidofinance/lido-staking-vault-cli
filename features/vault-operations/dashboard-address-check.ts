@@ -5,6 +5,7 @@ import {
   getDashboardContract,
   isDashboard,
   isDashboardBelongsToVault,
+  isDashboardCreatedByFactory,
   type DashboardContract,
 } from 'contracts';
 import {
@@ -66,9 +67,37 @@ const warnAndConfirmProceed = async (warning: string): Promise<boolean> => {
   return confirmOperation('Do you want to proceed?');
 };
 
+const verifyDashboardOrigin = async (
+  address: Address,
+  vault?: Address,
+): Promise<void> => {
+  let isFromFactory: boolean;
+  try {
+    const stakingVault =
+      vault ??
+      (await (await getDashboardContract(address)).read.stakingVault());
+    isFromFactory = await isDashboardCreatedByFactory(stakingVault, address);
+  } catch (error) {
+    const proceed = await warnAndConfirmProceed(
+      `Failed to verify the origin of Dashboard ${address}: ${getErrorMessage(
+        error,
+      )}.`,
+    );
+    if (!proceed) throw error;
+    return;
+  }
+
+  if (isFromFactory) return;
+
+  const warning = `Dashboard ${address} was not deployed by VaultFactory for its vault, so someone else may control the funds.`;
+  const proceed = await warnAndConfirmProceed(warning);
+  if (!proceed) throw new Error(warning);
+};
+
 /**
- * Verifies that `address` is a Dashboard and, when `vault` is supplied, that
- * it is the Dashboard of that vault. The check is opt-out: it runs by default
+ * Verifies that `address` is a Dashboard, when `vault` is supplied that it is
+ * the Dashboard of that vault, and that the VaultFactory deployed the two
+ * together. The check is opt-out: it runs by default
  * and is skipped only when the user answers "no" to the confirmation prompt.
  *
  * A failed or rejected check does not abort immediately: it warns about which
@@ -131,8 +160,11 @@ export const verifyDashboardAddress = async (
           `Dashboard ${address} does not belong to vault ${vault}`,
         );
       }
+      return;
     }
   }
+
+  await verifyDashboardOrigin(address, vault);
 };
 
 /**

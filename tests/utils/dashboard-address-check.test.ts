@@ -4,6 +4,7 @@ import type { Address } from 'viem';
 const mockIsDashboard = vi.fn();
 const mockIsDashboardBelongsToVault = vi.fn();
 const mockGetDashboardContract = vi.fn();
+const mockIsDashboardCreatedByFactory = vi.fn();
 const mockConfirmPrompt = vi.fn();
 const mockConfirmOperation = vi.fn();
 const mockLogInfo = vi.fn();
@@ -15,6 +16,7 @@ vi.mock('contracts', () => ({
   isDashboard: mockIsDashboard,
   isDashboardBelongsToVault: mockIsDashboardBelongsToVault,
   getDashboardContract: mockGetDashboardContract,
+  isDashboardCreatedByFactory: mockIsDashboardCreatedByFactory,
 }));
 
 vi.mock('utils', () => ({
@@ -50,6 +52,10 @@ describe('verifyDashboardAddress', () => {
     mockIsJsonMode.mockReturnValue(false);
     mockIsAutoConfirmEnvironment.mockReturnValue(true);
     mockConfirmOperation.mockResolvedValue(true);
+    mockIsDashboardCreatedByFactory.mockResolvedValue(true);
+    mockGetDashboardContract.mockResolvedValue({
+      read: { stakingVault: async () => VAULT },
+    });
   });
 
   it('throws on a failed check with --yes instead of auto-proceeding', async () => {
@@ -351,5 +357,60 @@ describe('getDashboardContractChecked', () => {
 
     expect(mockIsDashboard).toHaveBeenCalledWith(ADDRESS);
     expect(mockGetDashboardContract).toHaveBeenCalledWith(ADDRESS);
+  });
+});
+
+describe('verifyDashboardAddress factory origin', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockOpts.mockReturnValue({ yes: false });
+    mockIsJsonMode.mockReturnValue(false);
+    mockIsAutoConfirmEnvironment.mockReturnValue(true);
+    mockIsDashboard.mockResolvedValue(true);
+    mockIsDashboardBelongsToVault.mockResolvedValue(true);
+    mockIsDashboardCreatedByFactory.mockResolvedValue(false);
+    mockGetDashboardContract.mockResolvedValue({
+      read: { stakingVault: async () => VAULT },
+    });
+  });
+
+  it('throws when the user does not proceed', async () => {
+    const { verifyDashboardAddress } = await importSubject();
+    mockConfirmOperation.mockResolvedValue(false);
+
+    await expect(verifyDashboardAddress(ADDRESS, VAULT)).rejects.toThrow(
+      'was not deployed by VaultFactory',
+    );
+  });
+
+  it('reads the vault from the Dashboard when none is supplied', async () => {
+    const { verifyDashboardAddress } = await importSubject();
+    mockConfirmOperation.mockResolvedValue(false);
+
+    await expect(verifyDashboardAddress(ADDRESS)).rejects.toThrow(
+      'was not deployed by VaultFactory',
+    );
+    expect(mockIsDashboardCreatedByFactory).toHaveBeenCalledWith(
+      VAULT,
+      ADDRESS,
+    );
+  });
+
+  it('fails closed with --yes', async () => {
+    const { verifyDashboardAddress } = await importSubject();
+    mockOpts.mockReturnValue({ yes: true });
+
+    await expect(verifyDashboardAddress(ADDRESS, VAULT)).rejects.toThrow(
+      '--skip-dashboard-check',
+    );
+  });
+
+  it('does not check the origin of an owner that is not a Dashboard', async () => {
+    const { verifyDashboardAddress } = await importSubject();
+    mockIsDashboard.mockResolvedValue(false);
+    mockConfirmOperation.mockResolvedValue(true);
+
+    await verifyDashboardAddress(ADDRESS, VAULT);
+    expect(mockIsDashboardCreatedByFactory).not.toHaveBeenCalled();
   });
 });

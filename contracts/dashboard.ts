@@ -1,11 +1,13 @@
 import {
   getContract,
+  getContractAddress,
   isAddressEqual,
+  zeroAddress,
   Address,
   GetContractReturnType,
   Hex,
 } from 'viem';
-import { DashboardAbi } from 'abi';
+import { DashboardAbi, VaultFactoryAbi } from 'abi';
 import { getPublicClient, RegisteredPublicClient } from 'providers';
 import { getDashboardImplAddresses } from 'configs';
 
@@ -88,4 +90,52 @@ export const isDashboardBelongsToVault = async (
   const stakingVault = await dashboardContract.read.stakingVault();
 
   return isAddressEqual(stakingVault, vault);
+};
+
+// VaultFactory creates a StakingVault and its Dashboard one right after another,
+// so a vault at factory nonce `n` has its Dashboard at nonce `n + 1`
+const isFactoryPair = (
+  factory: Address,
+  factoryNonce: number,
+  vault: Address,
+  dashboard: Address,
+): boolean => {
+  const addressAt = (nonce: number) =>
+    getContractAddress({ from: factory, nonce: BigInt(nonce) });
+
+  // contract nonces start at 1, `factoryNonce` is the next unused one
+  for (let nonce = 1; nonce < factoryNonce - 1; nonce++) {
+    if (isAddressEqual(addressAt(nonce), vault)) {
+      return isAddressEqual(addressAt(nonce + 1), dashboard);
+    }
+  }
+  return false;
+};
+
+/**
+ * Whether the VaultFactory (or one of its predecessors) deployed `dashboard`
+ * together with `vault`.
+ */
+export const isDashboardCreatedByFactory = async (
+  vault: Address,
+  dashboard: Address,
+): Promise<boolean> => {
+  const publicClient = await getPublicClient();
+  let factory: Address = (await getVaultFactoryContract()).address;
+
+  while (factory !== zeroAddress) {
+    const [nonce, previousFactory] = await Promise.all([
+      publicClient.getTransactionCount({ address: factory }),
+      getContract({
+        address: factory,
+        abi: VaultFactoryAbi,
+        client: publicClient,
+      }).read.PREVIOUS_FACTORY(),
+    ]);
+
+    if (isFactoryPair(factory, nonce, vault, dashboard)) return true;
+    factory = previousFactory;
+  }
+
+  return false;
 };
